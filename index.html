@@ -1,0 +1,249 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Plastic Tracing</title>
+  <style>
+    :root { color-scheme: dark; }
+    html, body {
+      margin: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #000;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+    .deck, .slide {
+      width: 100vw;
+      height: 100vh;
+    }
+    .slide {
+      display: none;
+      align-items: center;
+      justify-content: center;
+      background: #fff;
+      position: relative;
+    }
+    .slide.active { display: flex; }
+    .slide img {
+      width: 100vw;
+      height: 100vh;
+      object-fit: contain;
+      background: #fff;
+      user-select: none;
+      -webkit-user-drag: none;
+    }
+    .video-slide {
+      background: #000;
+    }
+    .video-wrap {
+      position: relative;
+      width: 100vw;
+      height: 100vh;
+      background: #000;
+    }
+    #youtube-player {
+      position: absolute;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+      background: #000;
+      pointer-events: none; /* keeps keyboard shortcuts on this page */
+    }
+    #youtube-player iframe {
+      width: 100vw;
+      height: 100vh;
+      border: 0;
+      background: #000;
+      pointer-events: none; /* YouTube cannot steal focus */
+    }
+    .video-controls {
+      position: absolute;
+      left: 18px;
+      bottom: 18px;
+      z-index: 20;
+      display: flex;
+      gap: 12px;
+      align-items: center;
+      padding: 8px 10px;
+      border-radius: 10px;
+      background: rgba(0,0,0,.58);
+      color: rgba(255,255,255,.9);
+      font-size: 13px;
+      line-height: 1.2;
+      opacity: .18;
+      transition: opacity .18s ease;
+    }
+    .video-slide.active .video-controls:hover,
+    body.show-hint .video-slide.active .video-controls {
+      opacity: 1;
+    }
+    .video-controls button {
+      appearance: none;
+      border: 1px solid rgba(255,255,255,.45);
+      border-radius: 8px;
+      background: rgba(255,255,255,.12);
+      color: white;
+      font-size: 14px;
+      padding: 6px 10px;
+      cursor: pointer;
+    }
+    .video-controls button:hover {
+      background: rgba(255,255,255,.22);
+    }
+    .hint {
+      position: fixed;
+      left: 14px;
+      bottom: 12px;
+      padding: 6px 9px;
+      border-radius: 8px;
+      background: rgba(0,0,0,.55);
+      color: rgba(255,255,255,.82);
+      font-size: 12px;
+      line-height: 1.2;
+      opacity: 0;
+      transition: opacity .18s ease;
+      pointer-events: none;
+      z-index: 10;
+    }
+    body.show-hint .hint { opacity: 1; }
+    .counter {
+      position: fixed;
+      right: 14px;
+      bottom: 12px;
+      padding: 6px 9px;
+      border-radius: 8px;
+      background: rgba(0,0,0,.35);
+      color: rgba(255,255,255,.68);
+      font-size: 12px;
+      opacity: 0;
+      transition: opacity .18s ease;
+      z-index: 10;
+    }
+    body.show-hint .counter { opacity: 1; }
+  </style>
+</head>
+<body class="show-hint">
+  <main class="deck" aria-label="Plastic Tracing presentation">
+    <section class="slide active"><img src="slides/slide1.png" alt="Slide 1: Plastic Tracing title"></section>
+    <section class="slide"><img src="slides/slide2.png" alt="Slide 2: Trash and Recycling"></section>
+    <section class="slide"><img src="slides/slide3.png" alt="Slide 3: AI generated recycling image"></section>
+    <section class="slide"><img src="slides/slide4.png" alt="Slide 4: But really?"></section>
+    <section class="slide"><img src="slides/slide5.png" alt="Slide 5: Waste collection route"></section>
+    <section class="slide"><img src="slides/slide6.png" alt="Slide 6: Recycling news screenshots"></section>
+    <section class="slide video-slide" aria-label="Video slide">
+      <div class="video-wrap">
+        <div id="youtube-player"></div>
+        <div class="video-controls" aria-label="Video controls">
+          <button id="playPauseBtn" type="button">Play / Pause</button>
+          <span>Space: play/pause · → next · ← previous · F fullscreen</span>
+        </div>
+      </div>
+    </section>
+    <section class="slide"><img src="slides/slide8.png" alt="Slide 8: Thank you and AI use"></section>
+  </main>
+
+  <div class="hint">← / →: move slides · Space: play/pause on video · F: fullscreen · H: hide help</div>
+  <div class="counter" id="counter">1 / 8</div>
+
+  <script src="https://www.youtube.com/iframe_api"></script>
+  <script>
+    const slides = Array.from(document.querySelectorAll('.slide'));
+    const counter = document.getElementById('counter');
+    const playPauseBtn = document.getElementById('playPauseBtn');
+    let current = 0;
+    let hintTimer = setTimeout(() => document.body.classList.remove('show-hint'), 3500);
+
+    let player = null;
+    let playerReady = false;
+    let isPlaying = false;
+
+    function onYouTubeIframeAPIReady() {
+      player = new YT.Player('youtube-player', {
+        videoId: 'RcJQ6i7rDw8',
+        width: '100%',
+        height: '100%',
+        playerVars: {
+          rel: 0,
+          modestbranding: 1,
+          playsinline: 1,
+          controls: 1,
+          fs: 0
+        },
+        events: {
+          onReady: () => { playerReady = true; },
+          onStateChange: (event) => {
+            isPlaying = event.data === YT.PlayerState.PLAYING;
+          }
+        }
+      });
+    }
+
+    function isVideoSlide(index = current) {
+      return slides[index].classList.contains('video-slide');
+    }
+
+    function updateCounter() {
+      counter.textContent = `${current + 1} / ${slides.length}`;
+    }
+
+    function showHint() {
+      document.body.classList.add('show-hint');
+      clearTimeout(hintTimer);
+      hintTimer = setTimeout(() => document.body.classList.remove('show-hint'), 2500);
+    }
+
+    function pauseVideoIfNeeded() {
+      if (playerReady && player && isVideoSlide()) {
+        try { player.pauseVideo(); } catch (_) {}
+      }
+    }
+
+    function toggleVideo() {
+      if (!playerReady || !player || !isVideoSlide()) return;
+      try {
+        if (isPlaying) player.pauseVideo();
+        else player.playVideo();
+      } catch (_) {}
+      showHint();
+    }
+
+    function showSlide(next) {
+      if (next < 0 || next >= slides.length || next === current) return;
+      pauseVideoIfNeeded();
+      slides[current].classList.remove('active');
+      current = next;
+      slides[current].classList.add('active');
+      updateCounter();
+      showHint();
+    }
+
+    document.addEventListener('keydown', (event) => {
+      const key = event.key;
+      if (key === 'ArrowRight' || key === 'PageDown') {
+        event.preventDefault();
+        showSlide(current + 1);
+      } else if (key === 'ArrowLeft' || key === 'PageUp' || key === 'Backspace') {
+        event.preventDefault();
+        showSlide(current - 1);
+      } else if (key === ' ') {
+        event.preventDefault();
+        if (isVideoSlide()) toggleVideo();
+        else showSlide(current + 1);
+      } else if (key.toLowerCase() === 'f') {
+        event.preventDefault();
+        if (!document.fullscreenElement) document.documentElement.requestFullscreen?.();
+        else document.exitFullscreen?.();
+      } else if (key.toLowerCase() === 'h') {
+        event.preventDefault();
+        document.body.classList.toggle('show-hint');
+      }
+    });
+
+    playPauseBtn.addEventListener('click', toggleVideo);
+    document.addEventListener('mousemove', showHint);
+    updateCounter();
+  </script>
+</body>
+</html>
